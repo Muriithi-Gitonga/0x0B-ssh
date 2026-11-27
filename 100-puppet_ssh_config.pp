@@ -1,9 +1,10 @@
-#!/usr/bin/env bash
-# Manage the school SSH configuration without removing other hosts
+# Manage school SSH configuration while preserving other hosts
 
-$config_path = '/Users/tosh/.ssh/config'
+$home_dir = inline_template('<%= Dir.home %>')
+$ssh_dir = "${home_dir}/.ssh"
+$config_path = "${ssh_dir}/config"
 
-$current_config = file($config_path)
+$current_config = file($config_path, '/dev/null')
 
 $school_block = "Host *.*.*.*
     IdentityFile ~/.ssh/school
@@ -12,7 +13,6 @@ $school_block = "Host *.*.*.*
     IdentitiesOnly yes
 "
 
-# Remove existing school blocks, including duplicates
 $clean_config = regsubst(
   $current_config,
   /(?im)^[ \t]*Host[ \t]+\*\.\*\.\*\.\*[ \t]*(?:#[^\n]*)?(?:\n|\z).*?(?=^[ \t]*(?:Host|Match)[ \t=]|\z)/,
@@ -25,9 +25,15 @@ $prefix = $clean_config =~ /\n\z/ ? {
   default => "${clean_config}\n",
 }
 
+file { $ssh_dir:
+  ensure => directory,
+  mode   => '0700',
+}
+
 file { $config_path:
   ensure  => file,
   mode    => '0600',
   backup  => '.puppet-bak',
   content => "${prefix}${school_block}",
+  require => File[$ssh_dir],
 }
